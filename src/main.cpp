@@ -1,17 +1,22 @@
 #include <Arduino.h>
 
-extern "C" int sumar_hasta_n(int n);
+extern "C" int probar_ram(int direccion, int valor);
 
 void setup() {
   Serial.begin(115200);
   delay(1000);
 
-  int n = 10;
-  int resultado = sumar_hasta_n(n);
+  int dir = 5;    // Queremos guardar el dato en la posición 5 de nuestra RAM
+  int dato = 42;  // El byte que vamos a escribir
 
-  Serial.print("Suma de 1 hasta ");
-  Serial.print(n);
-  Serial.print(" en ensamblador: ");
+  int resultado = probar_ram(dir, dato);
+
+  Serial.print("Guardado en RAM[");
+  Serial.print(dir);
+  Serial.print("] el valor: ");
+  Serial.println(dato);
+
+  Serial.print("Leido de RAM + 10 en ensamblador: ");
   Serial.println(resultado);
 }
 
