@@ -1,12 +1,23 @@
 .section .text
-.global sumar_en_asm   // Hace que la función sea visible desde main.cpp
+.global sumar_hasta_n
 
-// En la arquitectura Xtensa (con ventana de registros):
-// entry sp, 32  -> Reserva espacio en el stack para la llamada
-// a2            -> Recibe el primer parámetro (y devuelve el resultado)
-// a3            -> Recibe el segundo parámetro
+// Parámetro de entrada:
+//   a2 -> Valor de N (ej. 10)
+// Registros de trabajo:
+//   a3 -> Acumulador (resultado parcial, empieza en 0)
+//   a4 -> Contador i (empieza en 1)
 
-sumar_en_asm:
+sumar_hasta_n:
     entry   sp, 32
-    add     a2, a2, a3    // Suma a2 + a3 y guarda el resultado en a2
-    retw                  // Retorna el valor en a2 al programa principal
+    movi    a3, 0           // a3 = 0 (acumulador)
+    movi    a4, 1           // a4 = 1 (contador i)
+
+bucle_suma:
+    blt     a2, a4, fin     // Si a2 < a4 (es decir, i > N), salta a 'fin'
+    add     a3, a3, a4      // a3 = a3 + a4 (acumula i)
+    addi    a4, a4, 1       // a4 = a4 + 1  (i++)
+    j       bucle_suma      // Salto incondicional al inicio del bucle
+
+fin:
+    mov     a2, a3          // Pone el resultado final en a2 para retornarlo
+    retw

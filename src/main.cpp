@@ -1,23 +1,19 @@
 #include <Arduino.h>
 
-// Declaramos la función externa escrita en cpu.S
-// extern "C" evita que C++ cambie el nombre de la función al compilar
-extern "C" int sumar_en_asm(int a, int b);
+extern "C" int sumar_hasta_n(int n);
 
 void setup() {
   Serial.begin(115200);
   delay(1000);
 
-  int x = 15;
-  int y = 27;
+  int n = 10;
+  int resultado = sumar_hasta_n(n);
 
-  // Aquí el ESP32 salta físicamente a tus instrucciones en ensamblador
-  int resultado = sumar_en_asm(x, y);
-
-  Serial.print("Resultado calculado en ensamblador Xtensa: ");
+  Serial.print("Suma de 1 hasta ");
+  Serial.print(n);
+  Serial.print(" en ensamblador: ");
   Serial.println(resultado);
 }
 
 void loop() {
-  // Vacío por ahora
 }
