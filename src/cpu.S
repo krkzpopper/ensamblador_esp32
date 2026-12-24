@@ -1,42 +1,51 @@
 .section .text
-.global dividir_con_residuo
+.global ia_enemigo
 
 // Parámetros de entrada desde C++:
-//   a2 -> Dividendo (ej. 23)
-//   a3 -> Divisor   (ej. 4)
-//   a4 -> Puntero (dirección de memoria donde vive la variable 'residuo' en C++)
-// Registro de trabajo:
-//   a5 -> Cociente  (empieza en 0)
+//   a2 -> pos_jugador       (coordenada X del jugador)
+//   a3 -> pos_enemigo       (coordenada X actual del enemigo)
+//   a4 -> ptr_nueva_pos     (puntero int* para devolver la nueva posición del enemigo)
+// Retorno en a2:
+//   El nuevo estado de la IA (0 = Vigilando, 1 = Persiguiendo, 2 = Atacando)
 
-dividir_con_residuo:
+ia_enemigo:
     entry   sp, 32
 
-    // 1. Protección contra división entre cero
-    beqz    a3, division_por_cero
+    // 1. Calcular distancia absoluta: a5 = |pos_jugador - pos_enemigo|
+    sub     a5, a2, a3          // a5 = a2 - a3
+    abs     a5, a5              // a5 = |a5| (valor absoluto por hardware)
 
-    // 2. Inicializar el cociente en 0
-    movi    a5, 0
+    // 2. Evaluar transiciones del autómata según la distancia
+    movi    a6, 3
+    blt     a5, a6, estado_atacar     // Si distancia < 3  -> ATACAR
 
-bucle_div:
-    // 3. Si el dividendo (a2) es menor que el divisor (a3), terminamos.
-    //    En este instante, lo que sobra en 'a2' es el RESIDUO.
-    blt     a2, a3, fin_div
+    movi    a6, 11
+    blt     a5, a6, estado_perseguir  // Si distancia < 11 -> PERSEGUIR
 
-    // 4. Restar divisor al dividendo y sumar 1 al cociente
-    sub     a2, a2, a3      // a2 = a2 - a3
-    addi    a5, a5, 1       // a5 = a5 + 1 (cociente++)
-    j       bucle_div
+// --- ESTADO 0: VIGILANDO ---
+estado_vigilar:
+    movi    a2, 0               // Estado de retorno = 0
+    j       guardar_y_salir
 
-fin_div:
-    // 5. Escribir el residuo (32 bits) directamente en la dirección apuntada por a4
-    s32i    a2, a4, 0
+// --- ESTADO 1: PERSIGUIENDO ---
+estado_perseguir:
+    // Decidir hacia qué lado moverse:
+    blt     a3, a2, mover_derecha     // Si pos_enemigo < pos_jugador, ir a la derecha
+    addi    a3, a3, -1                // Si no, ir a la izquierda (pos_enemigo--)
+    j       fin_perseguir
 
-    // 6. Mover el cociente a 'a2' para retornarlo a C++
-    mov     a2, a5
-    retw
+mover_derecha:
+    addi    a3, a3, 1                 // pos_enemigo++
 
-division_por_cero:
-    movi    a5, 0
-    s32i    a5, a4, 0       // Dejamos el residuo en 0 por seguridad
-    movi    a2, -1          // Retornamos -1 como código de error
-    retw
+fin_perseguir:
+    movi    a2, 1               // Estado de retorno = 1
+    j       guardar_y_salir
+
+// --- ESTADO 2: ATACANDO ---
+estado_atacar:
+    movi    a2, 2               // Estado de retorno = 2 (no se mueve, ataca)
+
+// --- GUARDAR POSICIÓN Y RETORNAR ---
+guardar_y_salir:
+    s32i    a3, a4, 0           // Escribe la nueva pos_enemigo (a3) en la RAM de C++
+    retw                        // Retorna el estado actual en a2
