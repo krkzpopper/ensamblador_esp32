@@ -1,26 +1,27 @@
 #include <Arduino.h>
 
-extern "C" int dividir_en_asm(int dividendo, int divisor);
+// El tercer parámetro es un puntero a entero (int*)
+extern "C" int dividir_con_residuo(int dividendo, int divisor, int* residuo);
 
 void setup() {
   Serial.begin(115200);
   delay(1000);
 
-  int a = 20;
+  int a = 23;
   int b = 4;
+  int residuo = 0; // Aquí escribirá directamente nuestro código en ensamblador
 
-  int resultado = dividir_en_asm(a, b);
+  // Pasamos &residuo (la dirección de memoria de la variable)
+  int cociente = dividir_con_residuo(a, b, &residuo);
 
   Serial.print(a);
   Serial.print(" / ");
   Serial.print(b);
   Serial.print(" = ");
-  Serial.println(resultado);
-
-  // Prueba de seguridad: división entre cero
-  int error = dividir_en_asm(20, 0);
-  Serial.print("20 / 0 (codigo de error): ");
-  Serial.println(error);
+  Serial.print(cociente);
+  Serial.print(" (Residuo: ");
+  Serial.print(residuo);
+  Serial.println(")");
 }
 
 void loop() {
