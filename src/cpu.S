@@ -1,75 +1,69 @@
 .section .text
-.global ia_enemigo_2d
+.global ejecutar_cpu
 
-// Parámetros de entrada desde C++:
-//   a2 -> jx      (coordenada X del jugador)
-//   a3 -> jy      (coordenada Y del jugador)
-//   a4 -> ptr_ex  (puntero int* a la X del enemigo)
-//   a5 -> ptr_ey  (puntero int* a la Y del enemigo)
-// Registros de trabajo:
-//   a6 -> ex      (valor actual X del enemigo)
-//   a7 -> ey      (valor actual Y del enemigo)
-//   a8 -> dx y luego dist^2
-//   a9 -> dy y luego dy^2
-//  a10 -> constantes de comparación
-// Retorno en a2:
-//   0 = VIGILANDO, 1 = PERSIGUIENDO, 2 = ATACANDO
+// Parámetro de entrada desde C++:
+//   a2 -> Puntero al inicio de la memoria RAM (uint8_t* ram)
+// Registros internos de nuestra CPU simulada:
+//   a3 -> PC (Program Counter, empieza en la dirección 0)
+//   a4 -> Registro A (Acumulador de nuestra CPU, empieza en 0)
+// Registros temporales de trabajo del ESP32:
+//   a5 -> Dirección real en memoria (base + PC)
+//   a6 -> Opcode (instrucción leída)
+//   a7 -> Operando o constante de comparación
 
-ia_enemigo_2d:
+ejecutar_cpu:
     entry   sp, 32
 
-    // 1. Leer las coordenadas actuales del enemigo desde la RAM usando los punteros
-    l32i    a6, a4, 0           // a6 = *ptr_ex
-    l32i    a7, a5, 0           // a7 = *ptr_ey
+    movi    a3, 0               // PC = 0
+    movi    a4, 0               // Registro A = 0
 
-    // 2. Calcular distancia euclidiana al cuadrado: dist^2 = (jx - ex)^2 + (jy - ey)^2
-    sub     a8, a2, a6          // a8 = dx = jx - ex
-    mull    a8, a8, a8          // a8 = dx * dx
+// ==========================================
+// 1. FETCH (Buscar la siguiente instrucción)
+// ==========================================
+ciclo_fetch:
+    add     a5, a2, a3          // a5 = dirección de RAM[PC]
+    l8ui    a6, a5, 0           // a6 = leer byte (opcode) desde RAM[PC]
+    addi    a3, a3, 1           // PC++ (apuntar al siguiente byte)
 
-    sub     a9, a3, a7          // a9 = dy = jy - ey
-    mull    a9, a9, a9          // a9 = dy * dy
+// ==========================================
+// 2. DECODE (Decodificar qué instrucción es)
+// ==========================================
+    beqz    a6, op_halt         // Si opcode == 0x00 -> HALT
 
-    add     a8, a8, a9          // a8 = dist^2 = dx^2 + dy^2
+    movi    a7, 1
+    beq     a6, a7, op_load_a   // Si opcode == 0x01 -> LOAD_A
 
-    // 3. Evaluar estados del autómata
-    movi    a10, 9              // Radio de ataque^2 = 3^2 = 9
-    blt     a8, a10, estado_atacar
+    movi    a7, 2
+    beq     a6, a7, op_add_a    // Si opcode == 0x02 -> ADD_A
 
-    movi    a10, 101            // Radio de visión^2 = 10^2 = 100 (usamos < 101)
-    blt     a8, a10, estado_perseguir
+    movi    a7, 3
+    beq     a6, a7, op_sub_a    // Si opcode == 0x03 -> SUB_A
 
-// --- ESTADO 0: VIGILANDO ---
-estado_vigilar:
-    movi    a2, 0
-    retw
+    j       op_halt             // Si llega un opcode desconocido, detener por seguridad
 
-// --- ESTADO 1: PERSIGUIENDO (Movimiento en X y en Y) ---
-estado_perseguir:
-    // Mover en eje X hacia el jugador
-    beq     a6, a2, mover_y     // Si ex == jx, ya está alineado en X
-    blt     a6, a2, x_derecha   // Si ex < jx, sumar 1
-    addi    a6, a6, -1          // Si ex > jx, restar 1
-    j       mover_y
-x_derecha:
-    addi    a6, a6, 1
+// ==========================================
+// 3. EXECUTE (Ejecutar la instrucción)
+// ==========================================
+op_load_a:
+    add     a5, a2, a3          // Leer el argumento (siguiente byte)
+    l8ui    a4, a5, 0           // A = RAM[PC]
+    addi    a3, a3, 1           // PC++
+    j       ciclo_fetch         // Volver al inicio del ciclo
 
-mover_y:
-    // Mover en eje Y hacia el jugador
-    beq     a7, a3, fin_perseguir // Si ey == jy, ya está alineado en Y
-    blt     a7, a3, y_abajo       // Si ey < jy, sumar 1
-    addi    a7, a7, -1            // Si ey > jy, restar 1
-    j       fin_perseguir
-y_abajo:
-    addi    a7, a7, 1
+op_add_a:
+    add     a5, a2, a3
+    l8ui    a7, a5, 0           // a7 = operando en RAM[PC]
+    addi    a3, a3, 1           // PC++
+    add     a4, a4, a7          // A = A + operando
+    j       ciclo_fetch
 
-fin_perseguir:
-    // Guardar las nuevas coordenadas (ex, ey) en la RAM de C++
-    s32i    a6, a4, 0
-    s32i    a7, a5, 0
-    movi    a2, 1               // Estado = PERSIGUIENDO
-    retw
+op_sub_a:
+    add     a5, a2, a3
+    l8ui    a7, a5, 0           // a7 = operando en RAM[PC]
+    addi    a3, a3, 1           // PC++
+    sub     a4, a4, a7          // A = A - operando
+    j       ciclo_fetch
 
-// --- ESTADO 2: ATACANDO ---
-estado_atacar:
-    movi    a2, 2               // Estado = ATACANDO (no modifica posición)
+op_halt:
+    mov     a2, a4              // Devolver el valor final del Registro A en a2
     retw

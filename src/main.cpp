@@ -1,48 +1,27 @@
 #include <Arduino.h>
 
-extern "C" int ia_enemigo_2d(int jx, int jy, int* ex, int* ey);
-
-const char* nombreEstado(int estado) {
-  if (estado == 0) return "VIGILANDO";
-  if (estado == 1) return "PERSIGUIENDO";
-  if (estado == 2) return "ATACANDO!";
-  return "DESCONOCIDO";
-}
+extern "C" int ejecutar_cpu(uint8_t* ram);
 
 void setup() {
   Serial.begin(115200);
   delay(1000);
 
-  int jugador_x = 20, jugador_y = 20;
-  int enemigo_x = 10, enemigo_y = 10;
+  // Programa escrito en el código máquina de TU propia CPU:
+  //   0x01, 10  -> LOAD_A 10   (A = 10)
+  //   0x02, 25  -> ADD_A  25   (A = 10 + 25 = 35)
+  //   0x03, 5   -> SUB_A  5    (A = 35 - 5 = 30)
+  //   0x00      -> HALT        (Detener y devolver A)
+  uint8_t programa[] = {
+    0x01, 10,
+    0x02, 25,
+    0x03, 5,
+    0x00
+  };
 
-  Serial.println("=== SIMULACION DE IA 2D EN ENSAMBLADOR ===");
+  int resultado_A = ejecutar_cpu(programa);
 
-  for (int frame = 1; frame <= 8; frame++) {
-    // En el frame 3, el jugador entra en el radio de detección (d^2 = 61 <= 100)
-    if (frame == 3) {
-      jugador_x = 16;
-      jugador_y = 15;
-      Serial.println(">> El jugador se movio a (16, 15)");
-    }
-
-    int estado = ia_enemigo_2d(jugador_x, jugador_y, &enemigo_x, &enemigo_y);
-
-    Serial.print("Frame ");
-    Serial.print(frame);
-    Serial.print(" | Jugador (");
-    Serial.print(jugador_x);
-    Serial.print(",");
-    Serial.print(jugador_y);
-    Serial.print(") | Enemigo (");
-    Serial.print(enemigo_x);
-    Serial.print(",");
-    Serial.print(enemigo_y);
-    Serial.print(") | IA: ");
-    Serial.println(nombreEstado(estado));
-
-    delay(500);
-  }
+  Serial.print("Programa finalizado. Valor en Registro A: ");
+  Serial.println(resultado_A);
 }
 
 void loop() {
