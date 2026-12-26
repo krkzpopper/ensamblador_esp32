@@ -6,25 +6,33 @@ void setup() {
   Serial.begin(115200);
   delay(1000);
 
-  // RAM de 32 bytes (0..15 para el programa, 16..31 para variables)
   uint8_t ram[32] = {
-    0x01, 15,   // LOAD_A 15       -> A = 15
-    0x04, 25,   // LOAD_B 25       -> B = 25
-    0x05,       // ADD_AB          -> A = A + B = 40
-    0x06, 20,   // STORE_A 20      -> RAM[20] = 40
-    0x01, 0,    // LOAD_A 0        -> Borramos A (A = 0) para probar lectura
-    0x07, 20,   // LOAD_A_MEM 20   -> A = RAM[20] (recupera 40)
-    0x02, 2,    // ADD_A 2         -> A = 40 + 2 = 42
-    0x00        // HALT            -> Retorna A (42)
+    // --- INICIALIZACIÓN ---
+    /* [0, 1]   */ 0x01, 0,    // LOAD_A 0
+    /* [2, 3]   */ 0x06, 30,   // STORE_A 30    -> resultado = 0
+    /* [4, 5]   */ 0x01, 4,    // LOAD_A 4
+    /* [6, 7]   */ 0x06, 31,   // STORE_A 31    -> contador = 4
+
+    // --- INICIO DEL BUCLE (Dirección 8) ---
+    /* [8, 9]   */ 0x07, 31,   // LOAD_A_MEM 31 -> A = contador
+    /* [10, 11] */ 0x09, 24,   // JZ 24         -> Si contador == 0, saltar a fin [24]
+    /* [12, 13] */ 0x03, 1,    // SUB_A 1       -> contador = contador - 1
+    /* [14, 15] */ 0x06, 31,   // STORE_A 31    -> guardar contador
+
+    /* [16, 17] */ 0x07, 30,   // LOAD_A_MEM 30 -> A = resultado
+    /* [18, 19] */ 0x02, 5,    // ADD_A 5       -> resultado = resultado + 5
+    /* [20, 21] */ 0x06, 30,   // STORE_A 30    -> guardar resultado
+    /* [22, 23] */ 0x08, 8,    // JMP 8         -> volver al inicio del bucle [8]
+
+    // --- FIN DEL PROGRAMA (Dirección 24) ---
+    /* [24, 25] */ 0x07, 30,   // LOAD_A_MEM 30 -> cargar resultado final en A
+    /* [26]     */ 0x00        // HALT          -> devolver A (20)
   };
 
-  int resultado_A = ejecutar_cpu(ram);
+  int resultado = ejecutar_cpu(ram);
 
-  Serial.print("Valor guardado por la CPU en RAM[20]: ");
-  Serial.println(ram[20]);
-
-  Serial.print("Valor final en Registro A: ");
-  Serial.println(resultado_A);
+  Serial.print("Multiplicacion 5 x 4 ejecutada en tu CPU de 8 bits: ");
+  Serial.println(resultado);
 }
 
 void loop() {
