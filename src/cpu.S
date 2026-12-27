@@ -1,129 +1,41 @@
 .section .text
-.global ejecutar_cpu
+.global sumar_con_compuertas
+.global verificar_colision
 
-// Parámetro de entrada:
-//   a2 -> Puntero al inicio de RAM (uint8_t* ram)
-// Registros de nuestra CPU de 8 bits:
-//   a3 -> PC (Program Counter)
-//   a4 -> Registro A (Acumulador)
-//   a8 -> Registro B
-// Registros temporales del ESP32:
-//   a5 -> Dirección real en memoria
-//   a6 -> Opcode leído
-//   a7 -> Operando o constante de comparación
-
-ejecutar_cpu:
+// ==========================================================
+// FUNCIÓN 1: Sumar dos números usando SOLO compuertas lógicas
+// Parámetros:
+//   a2 -> número A
+//   a3 -> número B (luego guardará el acarreo)
+// Registro de trabajo:
+//   a4 -> acarreo temporal (A AND B)
+// ==========================================================
+.align 4
+sumar_con_compuertas:
     entry   sp, 32
 
-    movi    a3, 0               // PC = 0
-    movi    a4, 0               // A = 0
-    movi    a8, 0               // B = 0
+bucle_alu:
+    beqz    a3, fin_suma        // Si ya no hay acarreo (b == 0), terminamos
 
-// ==========================================
-// 1. FETCH
-// ==========================================
-ciclo_fetch:
-    add     a5, a2, a3          // a5 = &RAM[PC]
-    l8ui    a6, a5, 0           // a6 = opcode
-    addi    a3, a3, 1           // PC++
+    and     a4, a2, a3          // a4 = A & B  (detectar dónde se genera acarreo)
+    xor     a2, a2, a3          // a2 = A ^ B  (suma bit a bit sin acarreo)
+    slli    a3, a4, 1           // a3 = a4 << 1 (mover el acarreo a la siguiente columna)
 
-// ==========================================
-// 2. DECODE
-// ==========================================
-    beqz    a6, op_halt         // 0x00 -> HALT
+    j       bucle_alu
 
-    movi    a7, 1
-    beq     a6, a7, op_load_a   // 0x01 -> LOAD_A <val>
+fin_suma:
+    retw                        // Retorna la suma final en a2
 
-    movi    a7, 2
-    beq     a6, a7, op_add_a    // 0x02 -> ADD_A <val>
-
-    movi    a7, 3
-    beq     a6, a7, op_sub_a    // 0x03 -> SUB_A <val>
-
-    movi    a7, 4
-    beq     a6, a7, op_load_b   // 0x04 -> LOAD_B <val>
-
-    movi    a7, 5
-    beq     a6, a7, op_add_ab   // 0x05 -> ADD_AB
-
-    movi    a7, 6
-    beq     a6, a7, op_store_a  // 0x06 -> STORE_A <dir>
-
-    movi    a7, 7
-    beq     a6, a7, op_load_mem // 0x07 -> LOAD_A_MEM <dir>
-
-    movi    a7, 8
-    beq     a6, a7, op_jmp      // 0x08 -> JMP <dir>
-
-    movi    a7, 9
-    beq     a6, a7, op_jz       // 0x09 -> JZ <dir>
-
-    j       op_halt             // Opcode desconocido -> detener
-
-// ==========================================
-// 3. EXECUTE
-// ==========================================
-op_load_a:
-    add     a5, a2, a3
-    l8ui    a4, a5, 0
-    addi    a3, a3, 1
-    j       ciclo_fetch
-
-op_add_a:
-    add     a5, a2, a3
-    l8ui    a7, a5, 0
-    addi    a3, a3, 1
-    add     a4, a4, a7
-    j       ciclo_fetch
-
-op_sub_a:
-    add     a5, a2, a3
-    l8ui    a7, a5, 0
-    addi    a3, a3, 1
-    sub     a4, a4, a7
-    j       ciclo_fetch
-
-op_load_b:
-    add     a5, a2, a3
-    l8ui    a8, a5, 0
-    addi    a3, a3, 1
-    j       ciclo_fetch
-
-op_add_ab:
-    add     a4, a4, a8
-    j       ciclo_fetch
-
-op_store_a:
-    add     a5, a2, a3
-    l8ui    a7, a5, 0
-    addi    a3, a3, 1
-    add     a5, a2, a7
-    s8i     a4, a5, 0
-    j       ciclo_fetch
-
-op_load_mem:
-    add     a5, a2, a3
-    l8ui    a7, a5, 0
-    addi    a3, a3, 1
-    add     a5, a2, a7
-    l8ui    a4, a5, 0
-    j       ciclo_fetch
-
-// --- NUEVAS INSTRUCCIONES DE SALTO ---
-op_jmp:
-    add     a5, a2, a3          // a5 = &RAM[PC]
-    l8ui    a3, a5, 0           // PC = nueva dirección directamente
-    j       ciclo_fetch
-
-op_jz:
-    add     a5, a2, a3          // a5 = &RAM[PC]
-    l8ui    a7, a5, 0           // a7 = dirección destino del salto
-    addi    a3, a3, 1           // PC++ (camino normal si NO salta)
-    bnez    a4, ciclo_fetch     // Si A != 0, ignora el salto y sigue
-    mov     a3, a7              // Si A == 0, cambia PC a la dirección destino
-    j       ciclo_fetch
-
-op_halt:
-    mov     a2, a4
+// ==========================================================
+// FUNCIÓN 2: Máscara de Colisiones para Videojuegos (Bitmask)
+// Parámetros:
+//   a2 -> capa del objeto (ej. 0b00000100 = Bala)
+//   a3 -> máscara de colisión del objetivo (ej. qué capas le hacen daño)
+// Retorno en a2:
+//   0 = NO chocan (se atraviesan) | distinto de 0 = SÍ chocan
+// ==========================================================
+.align 4
+verificar_colision:
+    entry   sp, 32
+    and     a2, a2, a3          // 1 sola compuerta AND decide la colisión
     retw

@@ -1,38 +1,37 @@
 #include <Arduino.h>
 
-extern "C" int ejecutar_cpu(uint8_t* ram);
+extern "C" int sumar_con_compuertas(int a, int b);
+extern "C" int verificar_colision(int capa_objeto, int mascara_objetivo);
+
+// Definimos nuestras capas del videojuego usando 1 bit por capa (potencias de 2)
+const int CAPA_JUGADOR  = 0b0001; // Bit 0 (1)
+const int CAPA_PARED    = 0b0010; // Bit 1 (2)
+const int CAPA_ENEMIGO  = 0b0100; // Bit 2 (4)
+const int CAPA_MONEDA   = 0b1000; // Bit 3 (8)
 
 void setup() {
   Serial.begin(115200);
   delay(1000);
 
-  uint8_t ram[32] = {
-    // --- INICIALIZACIÓN ---
-    /* [0, 1]   */ 0x01, 0,    // LOAD_A 0
-    /* [2, 3]   */ 0x06, 30,   // STORE_A 30    -> resultado = 0
-    /* [4, 5]   */ 0x01, 4,    // LOAD_A 4
-    /* [6, 7]   */ 0x06, 31,   // STORE_A 31    -> contador = 4
+  // --- PRUEBA 1: ALU con compuertas lógicas ---
+  int x = 19, y = 23;
+  int suma = sumar_con_compuertas(x, y);
+  Serial.print("ALU por compuertas (19 + 23): ");
+  Serial.println(suma);
 
-    // --- INICIO DEL BUCLE (Dirección 8) ---
-    /* [8, 9]   */ 0x07, 31,   // LOAD_A_MEM 31 -> A = contador
-    /* [10, 11] */ 0x09, 24,   // JZ 24         -> Si contador == 0, saltar a fin [24]
-    /* [12, 13] */ 0x03, 1,    // SUB_A 1       -> contador = contador - 1
-    /* [14, 15] */ 0x06, 31,   // STORE_A 31    -> guardar contador
+  // --- PRUEBA 2: Máscaras de colisión ---
+  // Un enemigo fantasma atraviesa paredes, pero SÍ choca con Jugador y Enemigos
+  // Usamos OR (|) para combinar las capas que queremos activar en la máscara
+  int mascara_fantasma = CAPA_JUGADOR | CAPA_ENEMIGO; // 0b0101
 
-    /* [16, 17] */ 0x07, 30,   // LOAD_A_MEM 30 -> A = resultado
-    /* [18, 19] */ 0x02, 5,    // ADD_A 5       -> resultado = resultado + 5
-    /* [20, 21] */ 0x06, 30,   // STORE_A 30    -> guardar resultado
-    /* [22, 23] */ 0x08, 8,    // JMP 8         -> volver al inicio del bucle [8]
+  int choca_pared   = verificar_colision(CAPA_PARED, mascara_fantasma);
+  int choca_jugador = verificar_colision(CAPA_JUGADOR, mascara_fantasma);
 
-    // --- FIN DEL PROGRAMA (Dirección 24) ---
-    /* [24, 25] */ 0x07, 30,   // LOAD_A_MEM 30 -> cargar resultado final en A
-    /* [26]     */ 0x00        // HALT          -> devolver A (20)
-  };
+  Serial.print("¿Fantasma choca con Pared?   ");
+  Serial.println(choca_pared ? "SI" : "NO");
 
-  int resultado = ejecutar_cpu(ram);
-
-  Serial.print("Multiplicacion 5 x 4 ejecutada en tu CPU de 8 bits: ");
-  Serial.println(resultado);
+  Serial.print("¿Fantasma choca con Jugador? ");
+  Serial.println(choca_jugador ? "SI" : "NO");
 }
 
 void loop() {
