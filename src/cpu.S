@@ -1,39 +1,27 @@
 .section .text
-.global estado_encender
-.global estado_consultar
-.global estado_invertir
-.global estado_apagar
+.global producto_punto_vision
 
-// Parámetros para las 4 funciones:
-//   a2 -> byte de estado actual del personaje
-//   a3 -> máscara del bit (flag) que queremos modificar o leer
+// Parámetros de entrada desde C++ (6 registros: a2..a7):
+//   a2 -> fx  (dirección X hacia donde mira el enemigo)
+//   a3 -> fy  (dirección Y hacia donde mira el enemigo)
+//   a4 -> ex  (posición X del enemigo)
+//   a5 -> ey  (posición Y del enemigo)
+//   a6 -> jx  (posición X del jugador)
+//   a7 -> jy  (posición Y del jugador)
+// Retorno en a2:
+//   El valor del producto punto (> 0 enfrente, == 0 costado, < 0 espalda)
 
-// 1. ENCENDER (OR): Activa un estado sin tocar los demás
 .align 4
-estado_encender:
+producto_punto_vision:
     entry   sp, 32
-    or      a2, a2, a3          // a2 = estado | flag
-    retw
 
-// 2. CONSULTAR (AND): Devuelve 0 si está apagado, != 0 si está encendido
-.align 4
-estado_consultar:
-    entry   sp, 32
-    and     a2, a2, a3          // a2 = estado & flag
-    retw
+    // 1. Calcular el vector desde el enemigo hacia el jugador: D = Jugador - Enemigo
+    sub     a8, a6, a4          // a8 = dx = jx - ex
+    sub     a9, a7, a5          // a9 = dy = jy - ey
 
-// 3. INVERTIR / TOGGLE (XOR): Si estaba en 0 pasa a 1; si estaba en 1 pasa a 0
-.align 4
-estado_invertir:
-    entry   sp, 32
-    xor     a2, a2, a3          // a2 = estado ^ flag
-    retw
+    // 2. Calcular el Producto Punto: (fx * dx) + (fy * dy)
+    mull    a10, a2, a8         // a10 = fx * dx
+    mull    a11, a3, a9         // a11 = fy * dy
+    add     a2, a10, a11        // a2 = (fx * dx) + (fy * dy)
 
-// 4. APAGAR (NOT + AND): Fuerza solo el bit de la máscara a 0
-.align 4
-estado_apagar:
-    entry   sp, 32
-    movi    a4, -1              // a4 = 0xFFFFFFFF (todos los bits en 1)
-    xor     a3, a3, a4          // a3 = ~flag (invierte todos los bits de la máscara)
-    and     a2, a2, a3          // a2 = estado & (~flag)
     retw
