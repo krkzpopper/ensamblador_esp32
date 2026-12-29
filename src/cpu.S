@@ -1,27 +1,30 @@
 .section .text
-.global producto_punto_vision
+.global fp_sumar
+.global fp_multiplicar
 
-// Parámetros de entrada desde C++ (6 registros: a2..a7):
-//   a2 -> fx  (dirección X hacia donde mira el enemigo)
-//   a3 -> fy  (dirección Y hacia donde mira el enemigo)
-//   a4 -> ex  (posición X del enemigo)
-//   a5 -> ey  (posición Y del enemigo)
-//   a6 -> jx  (posición X del jugador)
-//   a7 -> jy  (posición Y del jugador)
-// Retorno en a2:
-//   El valor del producto punto (> 0 enfrente, == 0 costado, < 0 espalda)
-
+// ==========================================================
+// 1. SUMAR en Punto Fijo Q24.8
+// Parámetros:
+//   a2 -> número A en formato Q24.8
+//   a3 -> número B en formato Q24.8
+// Retorno en a2: A + B en formato Q24.8
+// ==========================================================
 .align 4
-producto_punto_vision:
+fp_sumar:
     entry   sp, 32
+    add     a2, a2, a3          // (A*256) + (B*256) = (A+B)*256
+    retw
 
-    // 1. Calcular el vector desde el enemigo hacia el jugador: D = Jugador - Enemigo
-    sub     a8, a6, a4          // a8 = dx = jx - ex
-    sub     a9, a7, a5          // a9 = dy = jy - ey
-
-    // 2. Calcular el Producto Punto: (fx * dx) + (fy * dy)
-    mull    a10, a2, a8         // a10 = fx * dx
-    mull    a11, a3, a9         // a11 = fy * dy
-    add     a2, a10, a11        // a2 = (fx * dx) + (fy * dy)
-
+// ==========================================================
+// 2. MULTIPLICAR en Punto Fijo Q24.8
+// Parámetros:
+//   a2 -> número A en formato Q24.8
+//   a3 -> número B en formato Q24.8
+// Retorno en a2: (A * B) en formato Q24.8
+// ==========================================================
+.align 4
+fp_multiplicar:
+    entry   sp, 32
+    mull    a2, a2, a3          // Multiplica ambos (queda escalado por 256 * 256)
+    srai    a2, a2, 8           // Divide entre 256 conservando el signo (>> 8)
     retw
