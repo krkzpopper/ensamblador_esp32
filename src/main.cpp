@@ -1,37 +1,56 @@
 #include <Arduino.h>
 
-extern "C" int sumar_con_compuertas(int a, int b);
-extern "C" int verificar_colision(int capa_objeto, int mascara_objetivo);
+extern "C" int estado_encender(int estado, int flag);
+extern "C" int estado_consultar(int estado, int flag);
+extern "C" int estado_invertir(int estado, int flag);
+extern "C" int estado_apagar(int estado, int flag);
 
-// Definimos nuestras capas del videojuego usando 1 bit por capa (potencias de 2)
-const int CAPA_JUGADOR  = 0b0001; // Bit 0 (1)
-const int CAPA_PARED    = 0b0010; // Bit 1 (2)
-const int CAPA_ENEMIGO  = 0b0100; // Bit 2 (4)
-const int CAPA_MONEDA   = 0b1000; // Bit 3 (8)
+// Definición de Bitflags (1 bit por estado)
+const int FLAG_VIVO       = 0b00001; // Bit 0 (1)
+const int FLAG_SUELO      = 0b00010; // Bit 1 (2)
+const int FLAG_SALTANDO   = 0b00100; // Bit 2 (4)
+const int FLAG_ENVENENADO = 0b01000; // Bit 3 (8)
+const int FLAG_ESCUDO     = 0b10000; // Bit 4 (16)
+
+void imprimirEstados(const char* evento, int estado) {
+  Serial.print(evento);
+  Serial.print(" -> Binario: 0b");
+  for (int i = 4; i >= 0; i--) {
+    Serial.print((estado >> i) & 1);
+  }
+  Serial.print(" | Vivo:");
+  Serial.print(estado_consultar(estado, FLAG_VIVO) ? "SI" : "NO");
+  Serial.print(" Veneno:");
+  Serial.print(estado_consultar(estado, FLAG_ENVENENADO) ? "SI" : "NO");
+  Serial.print(" Escudo:");
+  Serial.println(estado_consultar(estado, FLAG_ESCUDO) ? "SI" : "NO");
+}
 
 void setup() {
   Serial.begin(115200);
   delay(1000);
 
-  // --- PRUEBA 1: ALU con compuertas lógicas ---
-  int x = 19, y = 23;
-  int suma = sumar_con_compuertas(x, y);
-  Serial.print("ALU por compuertas (19 + 23): ");
-  Serial.println(suma);
+  int jugador = 0; // Empieza en 0b00000
 
-  // --- PRUEBA 2: Máscaras de colisión ---
-  // Un enemigo fantasma atraviesa paredes, pero SÍ choca con Jugador y Enemigos
-  // Usamos OR (|) para combinar las capas que queremos activar en la máscara
-  int mascara_fantasma = CAPA_JUGADOR | CAPA_ENEMIGO; // 0b0101
+  // 1. Nace el jugador en el suelo (encendemos 2 flags a la vez con OR)
+  jugador = estado_encender(jugador, FLAG_VIVO | FLAG_SUELO);
+  imprimirEstados("1. Inicio      ", jugador);
 
-  int choca_pared   = verificar_colision(CAPA_PARED, mascara_fantasma);
-  int choca_jugador = verificar_colision(CAPA_JUGADOR, mascara_fantasma);
+  // 2. Un enemigo lo envenena
+  jugador = estado_encender(jugador, FLAG_ENVENENADO);
+  imprimirEstados("2. Envenenado  ", jugador);
 
-  Serial.print("¿Fantasma choca con Pared?   ");
-  Serial.println(choca_pared ? "SI" : "NO");
+  // 3. Activa su escudo (Toggle: 0 -> 1)
+  jugador = estado_invertir(jugador, FLAG_ESCUDO);
+  imprimirEstados("3. Escudo ON   ", jugador);
 
-  Serial.print("¿Fantasma choca con Jugador? ");
-  Serial.println(choca_jugador ? "SI" : "NO");
+  // 4. Toma un antídoto (Apagamos solo el veneno)
+  jugador = estado_apagar(jugador, FLAG_ENVENENADO);
+  imprimirEstados("4. Antidoto    ", jugador);
+
+  // 5. Desactiva su escudo (Toggle: 1 -> 0)
+  jugador = estado_invertir(jugador, FLAG_ESCUDO);
+  imprimirEstados("5. Escudo OFF  ", jugador);
 }
 
 void loop() {

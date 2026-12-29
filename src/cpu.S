@@ -1,41 +1,39 @@
 .section .text
-.global sumar_con_compuertas
-.global verificar_colision
+.global estado_encender
+.global estado_consultar
+.global estado_invertir
+.global estado_apagar
 
-// ==========================================================
-// FUNCIÓN 1: Sumar dos números usando SOLO compuertas lógicas
-// Parámetros:
-//   a2 -> número A
-//   a3 -> número B (luego guardará el acarreo)
-// Registro de trabajo:
-//   a4 -> acarreo temporal (A AND B)
-// ==========================================================
+// Parámetros para las 4 funciones:
+//   a2 -> byte de estado actual del personaje
+//   a3 -> máscara del bit (flag) que queremos modificar o leer
+
+// 1. ENCENDER (OR): Activa un estado sin tocar los demás
 .align 4
-sumar_con_compuertas:
+estado_encender:
     entry   sp, 32
+    or      a2, a2, a3          // a2 = estado | flag
+    retw
 
-bucle_alu:
-    beqz    a3, fin_suma        // Si ya no hay acarreo (b == 0), terminamos
-
-    and     a4, a2, a3          // a4 = A & B  (detectar dónde se genera acarreo)
-    xor     a2, a2, a3          // a2 = A ^ B  (suma bit a bit sin acarreo)
-    slli    a3, a4, 1           // a3 = a4 << 1 (mover el acarreo a la siguiente columna)
-
-    j       bucle_alu
-
-fin_suma:
-    retw                        // Retorna la suma final en a2
-
-// ==========================================================
-// FUNCIÓN 2: Máscara de Colisiones para Videojuegos (Bitmask)
-// Parámetros:
-//   a2 -> capa del objeto (ej. 0b00000100 = Bala)
-//   a3 -> máscara de colisión del objetivo (ej. qué capas le hacen daño)
-// Retorno en a2:
-//   0 = NO chocan (se atraviesan) | distinto de 0 = SÍ chocan
-// ==========================================================
+// 2. CONSULTAR (AND): Devuelve 0 si está apagado, != 0 si está encendido
 .align 4
-verificar_colision:
+estado_consultar:
     entry   sp, 32
-    and     a2, a2, a3          // 1 sola compuerta AND decide la colisión
+    and     a2, a2, a3          // a2 = estado & flag
+    retw
+
+// 3. INVERTIR / TOGGLE (XOR): Si estaba en 0 pasa a 1; si estaba en 1 pasa a 0
+.align 4
+estado_invertir:
+    entry   sp, 32
+    xor     a2, a2, a3          // a2 = estado ^ flag
+    retw
+
+// 4. APAGAR (NOT + AND): Fuerza solo el bit de la máscara a 0
+.align 4
+estado_apagar:
+    entry   sp, 32
+    movi    a4, -1              // a4 = 0xFFFFFFFF (todos los bits en 1)
+    xor     a3, a3, a4          // a3 = ~flag (invierte todos los bits de la máscara)
+    and     a2, a2, a3          // a2 = estado & (~flag)
     retw
