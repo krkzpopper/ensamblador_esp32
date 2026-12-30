@@ -1,96 +1,73 @@
 .section .text
-.global entrenar_perceptron
-.global predecir_perceptron
+.global intentar_salto
+.global actualizar_fisica
 
 // =========================================================================
-// FUNCIÓN 1: Entrenar un paso del perceptrón (Forward + Error + Ajuste)
+// FUNCIÓN 1: Intentar saltar (solo si está tocando el suelo)
 // Parámetros:
-//   a2 -> x1         (Q24.8)
-//   a3 -> x2         (Q24.8)
-//   a4 -> y_esperado (Entero normal: 0 o 1)
-//   a5 -> lr         (Tasa de aprendizaje en Q24.8, ej. 64 = 0.25)
-//   a6 -> ptr_pesos  (Puntero int* al arreglo [w1, w2, bias] en Q24.8)
+//   a2 -> ptr_cuerpo    (int* [pos_y, vel_y, en_suelo])
+//   a3 -> fuerza_salto  (velocidad negativa en Q24.8, ej. -20.0)
 // Retorno en a2:
-//   El error cometido (0 = acertó, +1 o -1 = se equivocó y corrigió pesos)
+//   1 si saltó | 0 si estaba en el aire y se ignoró el salto
 // =========================================================================
 .align 4
-entrenar_perceptron:
+intentar_salto:
     entry   sp, 32
 
-    // 1. Cargar los pesos actuales desde la RAM de C++
-    l32i    a7, a6, 0           // a7 = w1
-    l32i    a8, a6, 4           // a8 = w2
-    l32i    a9, a6, 8           // a9 = bias
+    l32i    a4, a2, 8           // a4 = cuerpo[2] (en_suelo)
+    beqz    a4, no_puede_saltar // Si en_suelo == 0, está en el aire
 
-    // 2. Calcular z = (w1 * x1) + (w2 * x2) + bias en Punto Fijo Q24.8
-    mull    a10, a2, a7         // x1 * w1
-    srai    a10, a10, 8         // >> 8
-    mull    a11, a3, a8         // x2 * w2
-    srai    a11, a11, 8         // >> 8
-    add     a10, a10, a11
-    add     a10, a10, a9        // a10 = z
+    s32i    a3, a2, 4           // cuerpo[1] (vel_y) = fuerza_salto (negativa)
+    movi    a5, 0
+    s32i    a5, a2, 8           // cuerpo[2] (en_suelo) = 0 (despegó)
 
-    // 3. Función de activación Escalón -> predicción en a11 (0 o 1)
-    bltz    a10, pred_cero
-    movi    a11, 1
-    j       calcular_error
+    movi    a2, 1               // Retornar 1 (salto ejecutado)
+    retw
 
-pred_cero:
-    movi    a11, 0
-
-calcular_error:
-    // 4. Error = y_esperado - predicción (-1, 0, o +1)
-    sub     a12, a4, a11
-    beqz    a12, fin_entrenar   // Si error == 0, acertó: no tocar pesos
-
-    // 5. Calcular ajuste base: delta = lr * error (sigue en Q24.8)
-    mull    a13, a5, a12        // a13 = lr * error
-
-    // Actualizar bias: bias = bias + delta
-    add     a9, a9, a13
-
-    // Actualizar w1: w1 = w1 + ((delta * x1) >> 8)
-    mull    a14, a13, a2
-    srai    a14, a14, 8
-    add     a7, a7, a14
-
-    // Actualizar w2: w2 = w2 + ((delta * x2) >> 8)
-    mull    a14, a13, a3
-    srai    a14, a14, 8
-    add     a8, a8, a14
-
-    // 6. Guardar los nuevos pesos en la RAM de C++
-    s32i    a7, a6, 0           // pesos[0] = nuevo w1
-    s32i    a8, a6, 4           // pesos[1] = nuevo w2
-    s32i    a9, a6, 8           // pesos[2] = nuevo bias
-
-fin_entrenar:
-    mov     a2, a12             // Retornar el error (-1, 0 o 1)
+no_puede_saltar:
+    movi    a2, 0               // Retornar 0 (ignorado)
     retw
 
 // =========================================================================
-// FUNCIÓN 2: Solo predecir (para probar la neurona ya entrenada)
-// Parámetros: a2 = x1, a3 = x2, a4 = ptr_pesos
+// FUNCIÓN 2: Actualizar física un frame (Integración de Euler + Suelo)
+// Parámetros:
+//   a2 -> ptr_cuerpo (int* [pos_y, vel_y, en_suelo])
+//   a3 -> gravedad   (positiva en Q24.8)
+//   a4 -> dt         (delta time en Q24.8, ej. 0.1s)
+//   a5 -> suelo_y    (posición Y del suelo en Q24.8)
 // =========================================================================
 .align 4
-predecir_perceptron:
+actualizar_fisica:
     entry   sp, 32
 
-    l32i    a7, a4, 0           // w1
-    l32i    a8, a4, 4           // w2
-    l32i    a9, a4, 8           // bias
+    // 1. Cargar posición y velocidad actuales desde la RAM
+    l32i    a6, a2, 0           // a6 = pos_y
+    l32i    a7, a2, 4           // a7 = vel_y
 
-    mull    a10, a2, a7
-    srai    a10, a10, 8
-    mull    a11, a3, a8
-    srai    a11, a11, 8
-    add     a10, a10, a11
-    add     a10, a10, a9
+    // 2. Aplicar gravedad: vel_y = vel_y + ((gravedad * dt) >> 8)
+    mull    a8, a3, a4
+    srai    a8, a8, 8
+    add     a7, a7, a8
 
-    bltz    a10, ret_cero
-    movi    a2, 1
-    retw
+    // 3. Actualizar posición: pos_y = pos_y + ((vel_y * dt) >> 8)
+    mull    a9, a7, a4
+    srai    a9, a9, 8
+    add     a6, a6, a9
 
-ret_cero:
-    movi    a2, 0
+    // 4. Comprobar colisión con el suelo: ¿pos_y >= suelo_y?
+    bge     a6, a5, toco_suelo  // Si pos_y >= suelo_y -> frenar caída
+
+    // Sigue en el aire
+    movi    a10, 0              // en_suelo = 0
+    j       guardar_fisica
+
+toco_suelo:
+    mov     a6, a5              // pos_y = suelo_y (no atravesar el piso)
+    movi    a7, 0               // vel_y = 0
+    movi    a10, 1              // en_suelo = 1
+
+guardar_fisica:
+    s32i    a6, a2, 0           // Guardar pos_y
+    s32i    a7, a2, 4           // Guardar vel_y
+    s32i    a10, a2, 8          // Guardar en_suelo
     retw

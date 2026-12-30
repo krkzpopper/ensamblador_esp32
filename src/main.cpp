@@ -1,7 +1,7 @@
 #include <Arduino.h>
 
-extern "C" int entrenar_perceptron(int x1, int x2, int y_esperado, int lr, int* pesos);
-extern "C" int predecir_perceptron(int x1, int x2, int* pesos);
+extern "C" int  intentar_salto(int* cuerpo, int fuerza_salto);
+extern "C" void actualizar_fisica(int* cuerpo, int gravedad, int dt, int suelo_y);
 
 int aPuntoFijo(float v) { return (int)(v * 256.0f); }
 float aFloat(int fp)    { return fp / 256.0f; }
@@ -10,59 +10,48 @@ void setup() {
   Serial.begin(115200);
   delay(1000);
 
-  // La neurona nace SIN saber nada: w1 = 0, w2 = 0, bias = 0
-  int pesos[3] = { 0, 0, 0 };
-  int lr = aPuntoFijo(0.25f); // Tasa de aprendizaje = 0.25
+  int suelo_y      = aPuntoFijo(100.0f); // El piso está en Y = 100
+  int gravedad     = aPuntoFijo(40.0f);  // Aceleración hacia abajo (+)
+  int fuerza_salto = aPuntoFijo(-20.0f); // Impulso hacia arriba (-)
+  int dt           = aPuntoFijo(0.1f);   // 0.1 segundos por frame
 
-  // Datos de entrenamiento: Compuerta AND
-  // Formato: { x1, x2, salida_esperada }
-  int datos[4][3] = {
-    { 0, 0, 0 },
-    { 0, 1, 0 },
-    { 1, 0, 0 },
-    { 1, 1, 1 }
-  };
+  // cuerpo = { pos_y, vel_y, en_suelo }
+  int cuerpo[3] = { suelo_y, 0, 1 };
 
-  Serial.println("=== ENTRENANDO PERCEPTRON DESDE CERO (COMPUERTA AND) ===");
+  Serial.println("=== SIMULACION DE GRAVEDAD Y SALTO PARABOLICO (Q24.8) ===");
 
-  for (int epoca = 1; epoca <= 20; epoca++) {
-    int errores_epoca = 0;
-
-    for (int i = 0; i < 4; i++) {
-      int x1 = aPuntoFijo(datos[i][0]);
-      int x2 = aPuntoFijo(datos[i][1]);
-      int y  = datos[i][2];
-
-      int err = entrenar_perceptron(x1, x2, y, lr, pesos);
-      if (err != 0) errores_epoca++;
+  for (int frame = 1; frame <= 15; frame++) {
+    if (frame == 2) {
+      int ok = intentar_salto(cuerpo, fuerza_salto);
+      Serial.println(ok ? ">> [Frame 2] SALTO EJECUTADO!" : ">> Salto bloqueado");
+    }
+    if (frame == 5) {
+      int ok = intentar_salto(cuerpo, fuerza_salto);
+      Serial.println(ok ? ">> Salto ejecutado" : ">> [Frame 5] Intento de salto en el aire BLOQUEADO");
     }
 
-    Serial.print("Epoca ");
-    Serial.print(epoca);
-    Serial.print(" | Errores: ");
-    Serial.print(errores_epoca);
-    Serial.print(" | w1=");
-    Serial.print(aFloat(pesos[0]), 2);
-    Serial.print(" w2=");
-    Serial.print(aFloat(pesos[1]), 2);
-    Serial.print(" bias=");
-    Serial.println(aFloat(pesos[2]), 2);
+    actualizar_fisica(cuerpo, gravedad, dt, suelo_y);
 
-    if (errores_epoca == 0) {
-      Serial.println(">> ¡CONVERGENCIA ALCANZADA! La neurona ya aprendio.");
-      break;
-    }
-  }
+    float y   = aFloat(cuerpo[0]);
+    float vy  = aFloat(cuerpo[1]);
+    int altura = (int)(100.0f - y); // Altura visual sobre el suelo
 
-  // Verificación final con los pesos que descubrió sola
-  Serial.println("\n=== PRUEBA FINAL ===");
-  for (int i = 0; i < 4; i++) {
-    int pred = predecir_perceptron(aPuntoFijo(datos[i][0]), aPuntoFijo(datos[i][1]), pesos);
-    Serial.print(datos[i][0]);
-    Serial.print(" AND ");
-    Serial.print(datos[i][1]);
-    Serial.print(" = ");
-    Serial.println(pred);
+    Serial.print("F");
+    if (frame < 10) Serial.print("0");
+    Serial.print(frame);
+    Serial.print(" | Y:");
+    Serial.print(y, 2);
+    Serial.print(" | Vy:");
+    Serial.print(vy, 2);
+    Serial.print(" | Suelo:");
+    Serial.print(cuerpo[2]);
+    Serial.print(" | |");
+
+    // Barra ASCII que dibuja la altura del salto en el monitor serial
+    for (int i = 0; i < altura * 2; i++) Serial.print(" ");
+    Serial.println("O");
+
+    delay(150);
   }
 }
 
